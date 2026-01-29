@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>6C's Agency HRM</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Babel for interpreting React code in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div id="root"></div>
+
+    <!-- Import Map to allow 'import' syntax in the browser -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.263.1"
+        }
+    }
+    </script>
+
+    <!-- The React Application Logic -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useMemo, useRef } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { 
+            Users, Calendar, Clock, DollarSign, LayoutDashboard, 
+            LogOut, Briefcase, ChevronRight, Menu, X, CheckCircle, 
+            AlertCircle, FileText, Plus, Search, Bell, Video, Settings,
+            UserCheck, Shield, Sparkles, Send, MessageSquare, Loader
+        } from 'lucide-react';
+
+        // --- Mock Data & Constants ---
+
+        const ROLES = {
+            ADMIN: 'Admin',
+            EMPLOYEE: 'Employee'
+        };
+
+        const INITIAL_USERS = [
+            { id: 1, name: 'Alex Carter', role: ROLES.ADMIN, title: 'Agency Director', avatar: 'AC' },
+            { id: 2, name: 'Sarah Jenkins', role: ROLES.EMPLOYEE, title: 'Senior Copywriter', avatar: 'SJ' },
+            { id: 3, name: 'Mike Ross', role: ROLES.EMPLOYEE, title: 'Video Editor', avatar: 'MR' },
+            { id: 4, name: 'Emily Blunt', role: ROLES.EMPLOYEE, title: 'Social Media Manager', avatar: 'EB' },
+            { id: 5, name: 'John Doe', role: ROLES.EMPLOYEE, title: 'Graphic Designer', avatar: 'JD' },
+        ];
+
+        const INITIAL_SHIFTS = [
+            { id: 101, userId: 2, day: 'Monday', start: '09:00', end: '17:00', type: 'Office' },
+            { id: 102, userId: 2, day: 'Tuesday', start: '09:00', end: '17:00', type: 'Remote' },
+            { id: 103, userId: 3, day: 'Monday', start: '10:00', end: '18:00', type: 'Studio' },
+            { id: 104, userId: 4, day: 'Wednesday', start: '09:00', end: '17:00', type: 'Office' },
+        ];
+
+        const INITIAL_ATTENDANCE = [
+            { id: 1, userId: 2, date: '2023-10-25', checkIn: '09:05', checkOut: '17:10', status: 'Present' },
+            { id: 2, userId: 3, date: '2023-10-25', checkIn: '10:00', checkOut: '18:00', status: 'Present' },
+            { id: 3, userId: 4, date: '2023-10-25', checkIn: '09:15', checkOut: '17:00', status: 'Late' },
+        ];
+
+        const INITIAL_MEETINGS = [
+            { id: 1, title: 'Weekly Creative Huddle', time: '10:00 AM', date: 'Monday', type: 'Internal' },
+            { id: 2, title: 'Client Pitch: Brand X', time: '02:00 PM', date: 'Tuesday', type: 'Client' },
+            { id: 3, title: 'Video Production Review', time: '11:30 AM', date: 'Wednesday', type: 'Internal' },
+        ];
+
+        const INITIAL_PAYROLL = [
+            { id: 1, userId: 2, month: 'September', amount: 4500, status: 'Paid', date: '2023-09-30' },
+            { id: 2, userId: 3, month: 'September', amount: 4200, status: 'Paid', date: '2023-09-30' },
+            { id: 3, userId: 4, month: 'October', amount: 4000, status: 'Pending', date: '2023-10-30' },
+        ];
+
+        // --- Gemini API Handler ---
+        const generateGeminiResponse = async (prompt, role) => {
+            // !!! IMPORTANT: For local use, paste your API Key below inside the quotes !!!
+            const apiKey = ""; 
+            
+            if (!apiKey) {
+                return "API Key missing. To use the AI Assistant locally, please open the 'hrm.html' file in a text editor and add your Gemini API Key to the 'apiKey' variable.";
+            }
+
+            const systemPrompt = role === ROLES.ADMIN 
+                ? "You are a helpful HR and Agency Operations Assistant for 6C's Digital Marketing Agency. You help with drafting policy, emails, and management advice."
+                : "You are a Creative Assistant for 6C's Digital Marketing Agency. You help with brainstorming content ideas, copywriting, and social media strategies.";
+
+            try {
+                const response = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                    })
+                }
+                );
+                
+                if (!response.ok) throw new Error('API request failed');
+                
+                const data = await response.json();
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || "I couldn't generate a response at this time.";
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                return "Sorry, I'm having trouble connecting to the AI service right now. Please try again later.";
+            }
+        };
+
+        // --- Components ---
+
+        const Card = ({ children, className = "" }) => (
+            <div className={`bg-white rounded-xl shadow-sm border border-slate-100 ${className}`}>
+                {children}
+            </div>
+        );
+
+        const Button = ({ children, variant = 'primary', onClick, className = "", icon: Icon, disabled = false }) => {
+            const baseStyle = "px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed";
+            const variants = {
+                primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-200",
+                secondary: "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50",
+                danger: "bg-red-50 text-red-600 hover:bg-red-100",
+                success: "bg-emerald-600 text-white hover:bg-emerald-700",
+                ghost: "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            };
+
+            return (
+                <button onClick={onClick} disabled={disabled} className={`${baseStyle} ${variants[variant]} ${className}`}>
+                {Icon && <Icon size={18} />}
+                {children}
+                </button>
+            );
+        };
+
+        const Badge = ({ children, type = 'neutral' }) => {
+            const styles = {
+                success: "bg-emerald-100 text-emerald-700",
+                warning: "bg-amber-100 text-amber-700",
+                danger: "bg-red-100 text-red-700",
+                neutral: "bg-slate-100 text-slate-700",
+                info: "bg-blue-100 text-blue-700",
+                purple: "bg-purple-100 text-purple-700"
+            };
+            return (
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${styles[type]}`}>
+                {children}
+                </span>
+            );
+        };
+
+        // --- Views ---
+
+        const LoginScreen = ({ onLogin }) => (
+            <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+                <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 space-y-8">
+                <div className="text-center space-y-2">
+                    <div className="h-16 w-16 bg-indigo-600 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-indigo-200">
+                    <span className="text-white font-bold text-2xl">6C's</span>
+                    </div>
+                    <h1 className="text-3xl font-bold text-slate-900">Welcome Back</h1>
+                    <p className="text-slate-500">Sign in to 6C's Agency Portal</p>
+                </div>
+
+                <div className="space-y-4">
+                    <div className="p-4 border border-slate-200 rounded-xl hover:border-indigo-500 cursor-pointer transition-colors group" onClick={() => onLogin(ROLES.ADMIN)}>
+                    <div className="flex items-center gap-4">
+                        <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                        <Shield size={24} />
+                        </div>
+                        <div>
+                        <h3 className="font-semibold text-slate-900">Admin Access</h3>
+                        <p className="text-sm text-slate-500">Manage agency, payroll & roster</p>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div className="p-4 border border-slate-200 rounded-xl hover:border-indigo-500 cursor-pointer transition-colors group" onClick={() => onLogin(ROLES.EMPLOYEE)}>
+                    <div className="flex items-center gap-4">
+                        <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                        <Briefcase size={24} />
+                        </div>
+                        <div>
+                        <h3 className="font-semibold text-slate-900">Employee Access</h3>
+                        <p className="text-sm text-slate-500">View schedule, check-in & payslips</p>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+                
+                <p className="text-center text-xs text-slate-400">
+                    &copy; 2024 6C's Digital Marketing Agency
+                </p>
+                </div>
+            </div>
+        );
+
+        const SmartAssistant = ({ role }) => {
+            const [messages, setMessages] = useState([
+                { 
+                id: 1, 
+                type: 'ai', 
+                text: role === ROLES.ADMIN 
+                    ? "Hello! I'm your Agency Admin Assistant. I can help you draft announcements, generate job descriptions, or suggest team building activities. How can I help?"
+                    : "Hi there! I'm your Creative Copilot. Need help brainstorming slogans, writing social copy, or refining a pitch? Just ask!" 
+                }
+            ]);
+            const [input, setInput] = useState('');
+            const [isLoading, setIsLoading] = useState(false);
+            const messagesEndRef = useRef(null);
+
+            const scrollToBottom = () => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            };
+
+            useEffect(() => {
+                scrollToBottom();
+            }, [messages]);
+
+            const handleSend = async () => {
+                if (!input.trim()) return;
+
+                const userMsg = { id: Date.now(), type: 'user', text: input };
+                setMessages(prev => [...prev, userMsg]);
+                setInput('');
+                setIsLoading(true);
+
+                const aiResponseText = await generateGeminiResponse(input, role);
+                
+                const aiMsg = { id: Date.now() + 1, type: 'ai', text: aiResponseText };
+                setMessages(prev => [...prev, aiMsg]);
+                setIsLoading(false);
+            };
+
+            const quickActions = role === ROLES.ADMIN 
+                ? ["Draft 'Work from Home' policy update", "Write job description for Graphic Designer", "Team building ideas for creatives", "Reply to client about delay"]
+                : ["Brainstorm 5 slogans for coffee brand", "Write instagram caption for new launch", "Rewrite this email to be more professional", "Generate ideas for video reel"];
+
+            return (
+                <div className="h-[calc(100vh-8rem)] flex flex-col">
+                <div className="flex justify-between items-center mb-4">
+                    <div>
+                    <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                        <Sparkles className="text-indigo-600" />
+                        AI Assistant
+                    </h1>
+                    <p className="text-slate-500">Powered by Gemini • {role} Mode</p>
+                    </div>
+                </div>
+
+                <Card className="flex-1 flex flex-col overflow-hidden">
+                    {/* Chat Area */}
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50">
+                    {messages.map((msg) => (
+                        <div key={msg.id} className={`flex ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[80%] p-4 rounded-2xl ${
+                            msg.type === 'user' 
+                            ? 'bg-indigo-600 text-white rounded-br-none' 
+                            : 'bg-white border border-slate-200 text-slate-700 rounded-bl-none shadow-sm'
+                        }`}>
+                            {msg.type === 'ai' && (
+                            <div className="flex items-center gap-2 mb-2 text-indigo-600 font-medium text-xs uppercase tracking-wider">
+                                <Sparkles size={12} /> Assistant
+                            </div>
+                            )}
+                            <div className="whitespace-pre-wrap text-sm leading-relaxed">{msg.text}</div>
+                        </div>
+                        </div>
+                    ))}
+                    {isLoading && (
+                        <div className="flex justify-start">
+                        <div className="bg-white border border-slate-200 p-4 rounded-2xl rounded-bl-none shadow-sm flex items-center gap-3">
+                            <Loader className="animate-spin text-indigo-600" size={18} />
+                            <span className="text-sm text-slate-500">Thinking...</span>
+                        </div>
+                        </div>
+                    )}
+                    <div ref={messagesEndRef} />
+                    </div>
+
+                    {/* Input Area */}
+                    <div className="p-4 border-t border-slate-100 bg-white">
+                    {/* Quick Actions */}
+                    <div className="flex gap-2 overflow-x-auto pb-3 mb-2 scrollbar-hide">
+                        {quickActions.map((action, idx) => (
+                        <button
+                            key={idx}
+                            onClick={() => setInput(action)}
+                            className="whitespace-nowrap px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-medium rounded-full hover:bg-indigo-100 transition-colors border border-indigo-100"
+                        >
+                            {action}
+                        </button>
+                        ))}
+                    </div>
+                    
+                    <div className="flex gap-2">
+                        <input
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                        placeholder="Type your message..."
+                        className="flex-1 px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+                        />
+                        <Button onClick={handleSend} disabled={isLoading || !input.trim()} icon={Send} className="!px-3">
+                        </Button>
+                    </div>
+                    </div>
+                </Card>
+                </div>
+            );
+        };
+
+        const Dashboard = ({ user, stats, onClockIn, isClockedIn }) => {
+            return (
+                <div className="space-y-6">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+                    <p className="text-slate-500">Overview of your activity and agency updates.</p>
+                    </div>
+                    {user.role === ROLES.EMPLOYEE && (
+                    <Button 
+                        variant={isClockedIn ? 'danger' : 'success'} 
+                        icon={Clock} 
+                        onClick={onClockIn}
+                        className="w-full md:w-auto"
+                    >
+                        {isClockedIn ? 'Clock Out' : 'Clock In'}
+                    </Button>
+                    )}
+                </div>
+
+                {/* Stats Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {stats.map((stat, index) => (
+                    <Card key={index} className="p-6 flex items-start justify-between">
+                        <div>
+                        <p className="text-sm font-medium text-slate-500">{stat.label}</p>
+                        <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
+                        <p className={`text-xs mt-2 ${stat.trend === 'up' ? 'text-emerald-600' : 'text-slate-400'}`}>
+                            {stat.desc}
+                        </p>
+                        </div>
+                        <div className={`p-3 rounded-lg ${stat.colorBg} ${stat.colorText}`}>
+                        <stat.icon size={24} />
+                        </div>
+                    </Card>
+                    ))}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Main Content Area - Roster/Today's Focus */}
+                    <Card className="lg:col-span-2 p-6">
+                    <div className="flex items-center justify-between mb-6">
+                        <h3 className="font-bold text-lg text-slate-900">
+                        {user.role === ROLES.ADMIN ? 'Today\'s Attendance' : 'My Schedule'}
+                        </h3>
+                        <Button variant="ghost" className="text-sm">View All</Button>
+                    </div>
+                    
+                    <div className="space-y-4">
+                        {user.role === ROLES.ADMIN ? (
+                        // Admin View of Attendance
+                        [1,2,3].map(i => (
+                            <div key={i} className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
+                            <div className="flex items-center gap-3">
+                                <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold">
+                                {['SJ', 'MR', 'EB'][i-1]}
+                                </div>
+                                <div>
+                                <p className="font-medium text-slate-900">{['Sarah Jenkins', 'Mike Ross', 'Emily Blunt'][i-1]}</p>
+                                <p className="text-xs text-slate-500">Checked in at 09:{i}5 AM</p>
+                                </div>
+                            </div>
+                            <Badge type="success">Present</Badge>
+                            </div>
+                        ))
+                        ) : (
+                        // Employee View of Schedule
+                        <div className="space-y-3">
+                            <div className="flex items-center p-4 bg-indigo-50 border border-indigo-100 rounded-lg">
+                            <div className="mr-4 text-center">
+                                <span className="block text-xs font-bold text-indigo-500 uppercase">Today</span>
+                                <span className="block text-xl font-bold text-indigo-700">25</span>
+                            </div>
+                            <div>
+                                <p className="font-semibold text-indigo-900">Office Work</p>
+                                <p className="text-sm text-indigo-600">09:00 AM - 05:00 PM</p>
+                            </div>
+                            <div className="ml-auto">
+                                <Badge type="info">Active</Badge>
+                            </div>
+                            </div>
+                            <div className="flex items-center p-4 bg-white border border-slate-100 rounded-lg opacity-60">
+                                <div className="mr-4 text-center">
+                                <span className="block text-xs font-bold text-slate-500 uppercase">Tomorrow</span>
+                                <span className="block text-xl font-bold text-slate-700">26</span>
+                            </div>
+                            <div>
+                                <p className="font-semibold text-slate-900">Remote Work</p>
+                                <p className="text-sm text-slate-500">09:00 AM - 05:00 PM</p>
+                            </div>
+                            </div>
+                        </div>
+                        )}
+                    </div>
+                    </Card>
+
+                    {/* Side Widget - Meetings */}
+                    <Card className="p-6">
+                    <div className="flex items-center justify-between mb-6">
+                        <h3 className="font-bold text-lg text-slate-900">Meetings</h3>
+                        <Button variant="ghost" size="sm" icon={Plus} className="!p-2" />
+                    </div>
+                    <div className="space-y-4">
+                        {INITIAL_MEETINGS.map((meeting) => (
+                        <div key={meeting.id} className="relative pl-4 border-l-2 border-indigo-200">
+                            <p className="text-xs text-slate-500 mb-0.5">{meeting.date}, {meeting.time}</p>
+                            <h4 className="font-medium text-slate-900 text-sm">{meeting.title}</h4>
+                            <div className="mt-1 flex items-center gap-2">
+                            <Badge type={meeting.type === 'Client' ? 'purple' : 'neutral'}>{meeting.type}</Badge>
+                            </div>
+                        </div>
+                        ))}
+                    </div>
+                    </Card>
+                </div>
+                </div>
+            );
+        };
+
+        const EmployeeList = ({ employees }) => (
+            <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Employees</h1>
+                    <p className="text-slate-500">Manage your team, roles, and details.</p>
+                </div>
+                <Button icon={Plus}>Add Employee</Button>
+                </div>
+
+                <Card className="overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                    <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                        <th className="p-4 font-semibold">Employee</th>
+                        <th className="p-4 font-semibold">Role</th>
+                        <th className="p-4 font-semibold">Status</th>
+                        <th className="p-4 font-semibold">Contact</th>
+                        <th className="p-4 font-semibold text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {employees.map((emp) => (
+                        <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="p-4">
+                            <div className="flex items-center gap-3">
+                                <div className="h-10 w-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm">
+                                {emp.avatar}
+                                </div>
+                                <div>
+                                <p className="font-medium text-slate-900">{emp.name}</p>
+                                <p className="text-xs text-slate-500">{emp.title}</p>
+                                </div>
+                            </div>
+                            </td>
+                            <td className="p-4">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
+                                {emp.role === ROLES.ADMIN ? <Shield size={12}/> : <Briefcase size={12}/>}
+                                {emp.role}
+                            </span>
+                            </td>
+                            <td className="p-4">
+                            <Badge type="success">Active</Badge>
+                            </td>
+                            <td className="p-4 text-sm text-slate-600">
+                            user{emp.id}@6cs.agency
+                            </td>
+                            <td className="p-4 text-right">
+                            <Button variant="ghost" className="!p-2">Edit</Button>
+                            </td>
+                        </tr>
+                        ))}
+                    </tbody>
+                    </table>
+                </div>
+                </Card>
+            </div>
+        );
+
+        const Roster = ({ shifts }) => {
+            const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+            
+            return (
+                <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                    <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Work Schedule</h1>
+                    <p className="text-slate-500">Manage weekly shifts and assignments.</p>
+                    </div>
+                    <div className="flex gap-2">
+                    <Button variant="secondary" icon={Calendar}>Next Week</Button>
+                    <Button icon={Plus}>Add Shift</Button>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                    {days.map(day => (
+                    <div key={day} className="space-y-3">
+                        <div className="p-3 bg-slate-100 rounded-lg text-center font-semibold text-slate-600 text-sm">
+                        {day}
+                        </div>
+                        <div className="space-y-3 min-h-[200px]">
+                        {shifts.filter(s => s.day === day).map(shift => (
+                            <Card key={shift.id} className="p-3 cursor-pointer hover:shadow-md transition-shadow border-l-4 border-l-indigo-500">
+                            <div className="flex justify-between items-start mb-2">
+                                <span className="text-xs font-bold text-slate-500 uppercase">{shift.type}</span>
+                                <button className="text-slate-400 hover:text-red-500"><X size={14} /></button>
+                            </div>
+                            <div className="flex items-center gap-2 mb-2">
+                                <div className="h-6 w-6 rounded-full bg-slate-200 text-[10px] flex items-center justify-center">
+                                {INITIAL_USERS.find(u => u.id === shift.userId)?.avatar}
+                                </div>
+                                <span className="text-sm font-medium truncate">
+                                {INITIAL_USERS.find(u => u.id === shift.userId)?.name.split(' ')[0]}
+                                </span>
+                            </div>
+                            <div className="text-xs text-slate-500 bg-slate-50 p-1 rounded text-center">
+                                {shift.start} - {shift.end}
+                            </div>
+                            </Card>
+                        ))}
+                        {shifts.filter(s => s.day === day).length === 0 && (
+                            <div className="h-24 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-slate-400 text-xs">
+                            No shifts
+                            </div>
+                        )}
+                        </div>
+                    </div>
+                    ))}
+                </div>
+                </div>
+            );
+        };
+
+        const Payroll = ({ payroll, role }) => (
+            <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Payroll</h1>
+                    <p className="text-slate-500">
+                    {role === ROLES.ADMIN ? 'Manage salaries and process payments.' : 'View your payslips and payment history.'}
+                    </p>
+                </div>
+                {role === ROLES.ADMIN && <Button icon={DollarSign}>Run Payroll</Button>}
+                </div>
+
+                <Card>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                    <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                        <th className="p-4 font-semibold">Date</th>
+                        {role === ROLES.ADMIN && <th className="p-4 font-semibold">Employee</th>}
+                        <th className="p-4 font-semibold">Month</th>
+                        <th className="p-4 font-semibold">Amount</th>
+                        <th className="p-4 font-semibold">Status</th>
+                        <th className="p-4 font-semibold text-right">Invoice</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {payroll.map((item) => (
+                        <tr key={item.id} className="hover:bg-slate-50">
+                            <td className="p-4 text-sm text-slate-600">{item.date}</td>
+                            {role === ROLES.ADMIN && (
+                            <td className="p-4 font-medium text-slate-900">
+                                {INITIAL_USERS.find(u => u.id === item.userId)?.name}
+                            </td>
+                            )}
+                            <td className="p-4 text-slate-900">{item.month}</td>
+                            <td className="p-4 font-mono text-slate-700">${item.amount.toLocaleString()}</td>
+                            <td className="p-4">
+                            <Badge type={item.status === 'Paid' ? 'success' : 'warning'}>{item.status}</Badge>
+                            </td>
+                            <td className="p-4 text-right">
+                            <Button variant="ghost" className="!p-1 text-indigo-600">
+                                <FileText size={16} />
+                            </Button>
+                            </td>
+                        </tr>
+                        ))}
+                    </tbody>
+                    </table>
+                </div>
+                </Card>
+            </div>
+        );
+
+        // --- Main App Component ---
+
+        const App = () => {
+            const [currentUser, setCurrentUser] = useState(null);
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [isSidebarOpen, setSidebarOpen] = useState(false);
+            const [isClockedIn, setIsClockedIn] = useState(false);
+            
+            // Handlers
+            const handleLogin = (role) => {
+                // Simulate finding a user with that role
+                const user = INITIAL_USERS.find(u => u.role === role);
+                setCurrentUser(user);
+                setActiveTab('dashboard');
+            };
+
+            const handleLogout = () => {
+                setCurrentUser(null);
+                setIsClockedIn(false);
+            };
+
+            // Dynamic Navigation
+            const navItems = useMemo(() => {
+                if (!currentUser) return [];
+                
+                const common = [
+                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+                { id: 'roster', label: 'Schedule', icon: Calendar },
+                { id: 'attendance', label: 'Timesheets', icon: Clock },
+                { id: 'payroll', label: 'Payroll', icon: DollarSign },
+                { id: 'meetings', label: 'Meetings', icon: Video },
+                { id: 'assistant', label: 'Smart Assistant', icon: Sparkles }, // Added AI Assistant
+                ];
+
+                if (currentUser.role === ROLES.ADMIN) {
+                return [
+                    ...common.slice(0, 1), // Dashboard
+                    { id: 'employees', label: 'Employees', icon: Users },
+                    ...common.slice(1) // Rest
+                ];
+                }
+                return common;
+            }, [currentUser]);
+
+            // View Router
+            const renderContent = () => {
+                switch (activeTab) {
+                case 'dashboard':
+                    const stats = currentUser.role === ROLES.ADMIN 
+                    ? [
+                        { label: 'Total Employees', value: '12', desc: 'Active staff', icon: Users, colorBg: 'bg-indigo-50', colorText: 'text-indigo-600', trend: 'up' },
+                        { label: 'On Leave', value: '2', desc: 'Today', icon: UserCheck, colorBg: 'bg-amber-50', colorText: 'text-amber-600', trend: 'down' },
+                        { label: 'Pending Timesheets', value: '5', desc: 'Needs approval', icon: FileText, colorBg: 'bg-rose-50', colorText: 'text-rose-600', trend: 'down' },
+                        { label: 'Upcoming Meetings', value: '3', desc: 'This week', icon: Video, colorBg: 'bg-emerald-50', colorText: 'text-emerald-600', trend: 'up' },
+                        ]
+                    : [
+                        { label: 'Hours Worked', value: '32.5', desc: 'This week', icon: Clock, colorBg: 'bg-indigo-50', colorText: 'text-indigo-600', trend: 'up' },
+                        { label: 'Next Shift', value: 'Wed', desc: '09:00 AM', icon: Calendar, colorBg: 'bg-emerald-50', colorText: 'text-emerald-600', trend: 'neutral' },
+                        { label: 'Net Pay', value: '$4,500', desc: 'Last month', icon: DollarSign, colorBg: 'bg-blue-50', colorText: 'text-blue-600', trend: 'up' },
+                        { label: 'Leave Balance', value: '12', desc: 'Days remaining', icon: Briefcase, colorBg: 'bg-amber-50', colorText: 'text-amber-600', trend: 'down' },
+                        ];
+                    return <Dashboard user={currentUser} stats={stats} isClockedIn={isClockedIn} onClockIn={() => setIsClockedIn(!isClockedIn)} />;
+                case 'employees':
+                    return <EmployeeList employees={INITIAL_USERS} />;
+                case 'roster':
+                    return <Roster shifts={INITIAL_SHIFTS} />;
+                case 'payroll':
+                    return <Payroll payroll={INITIAL_PAYROLL} role={currentUser.role} />;
+                case 'assistant':
+                    return <SmartAssistant role={currentUser.role} />;
+                default:
+                    return (
+                    <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                        <Settings size={48} className="mb-4" />
+                        <p>This module is under development.</p>
+                    </div>
+                    );
+                }
+            };
+
+            if (!currentUser) {
+                return <LoginScreen onLogin={handleLogin} />;
+            }
+
+            return (
+                <div className="flex h-screen bg-slate-50 font-sans text-slate-800">
+                {/* Sidebar Mobile Overlay */}
+                {isSidebarOpen && (
+                    <div 
+                    className="fixed inset-0 bg-black/50 z-20 md:hidden"
+                    onClick={() => setSidebarOpen(false)}
+                    />
+                )}
+
+                {/* Sidebar */}
+                <aside className={`
+                    fixed inset-y-0 left-0 z-30 w-64 bg-slate-900 text-white transform transition-transform duration-200 ease-in-out
+                    md:translate-x-0 md:static md:flex-shrink-0
+                    ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+                `}>
+                    <div className="h-16 flex items-center px-6 border-b border-slate-800">
+                    <div className="h-8 w-8 bg-indigo-500 rounded-lg flex items-center justify-center mr-3">
+                        <span className="font-bold text-white text-sm">6C</span>
+                    </div>
+                    <span className="text-lg font-bold tracking-tight">6C's Agency</span>
+                    </div>
+
+                    <div className="p-4">
+                    <div className="mb-6 px-2">
+                        <p className="text-xs text-slate-400 uppercase font-semibold tracking-wider mb-2">Main Menu</p>
+                        <nav className="space-y-1">
+                        {navItems.map((item) => (
+                            <button
+                            key={item.id}
+                            onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }}
+                            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                                activeTab === item.id 
+                                ? 'bg-indigo-600 text-white' 
+                                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                            }`}
+                            >
+                            <item.icon size={18} />
+                            {item.label}
+                            </button>
+                        ))}
+                        </nav>
+                    </div>
+                    </div>
+
+                    <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-slate-800">
+                    <div className="flex items-center gap-3 mb-4 px-2">
+                        <div className="h-9 w-9 rounded-full bg-indigo-500 flex items-center justify-center text-sm font-bold">
+                        {currentUser.avatar}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-white truncate">{currentUser.name}</p>
+                        <p className="text-xs text-slate-400 truncate">{currentUser.title}</p>
+                        </div>
+                    </div>
+                    <button 
+                        onClick={handleLogout}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-slate-800 hover:text-red-300 transition-colors"
+                    >
+                        <LogOut size={16} />
+                        Sign Out
+                    </button>
+                    </div>
+                </aside>
+
+                {/* Main Content */}
+                <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                    {/* Top Header */}
+                    <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-8">
+                    <button 
+                        className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-lg"
+                        onClick={() => setSidebarOpen(true)}
+                    >
+                        <Menu size={24} />
+                    </button>
+                    
+                    <div className="flex-1 md:flex-none flex items-center gap-4 justify-end w-full">
+                        <div className="relative hidden md:block">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                        <input 
+                            type="text" 
+                            placeholder="Search..." 
+                            className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-64"
+                        />
+                        </div>
+                        <button className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg relative">
+                        <Bell size={20} />
+                        <span className="absolute top-1.5 right-1.5 h-2 w-2 bg-red-500 rounded-full border-2 border-white"></span>
+                        </button>
+                    </div>
+                    </header>
+
+                    {/* Scrollable Content */}
+                    <div className="flex-1 overflow-y-auto p-4 md:p-8">
+                    <div className="max-w-6xl mx-auto">
+                        {renderContent()}
+                    </div>
+                    </div>
+                </main>
+                </div>
+            );
+        };
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
